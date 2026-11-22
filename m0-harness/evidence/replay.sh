@@ -14,6 +14,11 @@
 #   expected/*.json           the results recorded on the evaluation machine
 #   links/*.crosstrace.json   the CrossTrace-like links (judged here; to
 #                             recompute them, see run_elsewhere.sh)
+# and, for the checks added later (each one skipped when absent):
+#   expected/second-judge-all.json, expected/second-judge-summary.txt
+#   expected/slices-<rule>.json  results.json of the slices, per input rule
+#   slices/<rule>/links/      the slices' CrossTrace-like and TraceWeaver
+#                             links (*.json, *.time, *.status), judged here
 # Needs: python >= 3.11 with this repository installed (pip install -e .),
 # sha256sum. Writes to <replay-dir>/replayed/. Prints SAME or DIFF per check
 # and exits non-zero on any DIFF or on a manifest mismatch.
@@ -65,5 +70,40 @@ strip = lambda c: {**c, "methods": {k: {f: v for f, v in m.items() if f != "seco
 new, old = (json.load(open(p)) for p in sys.argv[1:3])
 sys.exit(0 if [strip(c) for c in new] == [strip(c) for c in old] else 1)
 EOF
+
+# Checks added later: run only when the replay folder holds what they need
+# (see evidence/README.md, "Independent replay"), else reported as SKIP.
+if [[ -f $D/expected/second-judge-all.json ]]; then
+	$PY evidence/second_judge_all.py "$P" "$D/links" $L >"$OUT/second-judge-all.json" 2>"$OUT/second-judge-all.log"
+	same "$OUT/second-judge-all.json" "$D/expected/second-judge-all.json" "second judge on every method"
+	$PY evidence/second_judge_summary.py "$OUT/second-judge-all.json" "$D/expected/second-judge.json" \
+		"$D/expected/methods.json" "$D/expected/crosstrace.json:crosstrace" >"$OUT/second-judge-summary.txt"
+	same "$OUT/second-judge-summary.txt" "$D/expected/second-judge-summary.txt" "second judge on every method, summary"
+else
+	echo "SKIP  second judge on every method (no expected/second-judge-all.json)"
+fi
+for rule in start-window full-window; do
+	if [[ ! -f $D/expected/slices-$rule.json ]]; then
+		echo "SKIP  slices, $rule (no expected/slices-$rule.json)"
+		continue
+	fi
+	J=$OUT/slices-$rule/judged
+	mkdir -p "$J"
+	cat $L | awk 'NF{print $1}' | RULE=$rule J=$J S=$D/slices/$rule PY=$PY xargs -P "$P" -I{} bash -c 'n=$(basename {})
+		for m in recipe_lattice recipe_no_size fcfs greedy_nesting; do
+			"$PY" evidence/slice_judge.py judge {} $m --input $RULE >"$J/$n.$m.json"
+		done
+		for m in crosstrace traceweaver; do
+			[[ -s $S/links/$n.$m.json ]] && "$PY" evidence/slice_judge.py judge {} file:$m --input $RULE \
+				--links "$S/links/$n.$m.json" >"$J/$n.$m.json"
+		done; true'
+	$PY evidence/slices_aggregate.py "$J" "$D/slices/$rule/links" "$OUT/slices-$rule.json" $L >"$OUT/slices-$rule.md"
+	# Run times differ from machine to machine: compared without them.
+	if $PY - "$OUT/slices-$rule.json" "$D/expected/slices-$rule.json" <<'EOF'; then echo "SAME  slices, $rule (run times left out)"; else echo "DIFF  slices, $rule"; fails=$((fails + 1)); fi
+import json, sys
+new, old = ([{k: v for k, v in r.items() if k != "time"} for r in json.load(open(p))] for p in sys.argv[1:3])
+sys.exit(0 if new == old else 1)
+EOF
+done
 echo "$fails check(s) differ"
 exit $((fails > 0))
