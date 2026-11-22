@@ -252,10 +252,14 @@ def recipe_links(
         root: dict = {}
 
         def find(x):
-            while root.setdefault(x, x) != x:
+            # A path to a root holds at most every node known (spec: bounded loops).
+            for _ in range(len(root) + 1):
+                if root.setdefault(x, x) == x:
+                    return x
                 root[x] = root[root[x]]
                 x = root[x]
-            return x
+            # Reached by broken code only (a looping mutant): mutation testing covers it.
+            raise RuntimeError("a path to a root longer than the nodes known")  # pragma: no cover
 
         for r in members:
             find(("r", _id(r)))
@@ -394,8 +398,12 @@ def _forced(requests, recipe, domain, start, end) -> dict | None:
     for a, b in recipe.order:
         after[a].append(b)
         before[b].append(a)
-    changed = True
-    while changed:
+    # Each round but the last removes an option: at most options + 1 rounds.
+    # Without an order between hops, a round prunes each hop exactly (every
+    # option no perfect matching holds goes) and hops do not touch each other's
+    # options: a second round removes nothing, so two rounds at most.
+    rounds = sum(len(o) for o in domain.values()) + 1 if recipe.order else 2
+    for _ in range(rounds):
         changed = False
         for h in recipe.calls:
             kept = _in_some_perfect_matching(requests, h, domain)
@@ -421,6 +429,11 @@ def _forced(requests, recipe, domain, start, end) -> dict | None:
                         changed = True
                 if not domain[r, a]:
                     return None
+        if not changed:
+            break
+    else:
+        # Reached by broken code only (a looping mutant): mutation testing covers it.
+        raise RuntimeError("pruning went on past the options it could remove")  # pragma: no cover
     return {
         (r, h): domain[r, h][0] for r in requests for h in recipe.calls if len(domain[r, h]) == 1
     }
@@ -459,13 +472,19 @@ def _hopcroft_karp(adj, n_right):
     """Maximum matching of a bipartite graph, left u -> rights adj[u]."""
     n_left = len(adj)
     match_l, match_r = [-1] * n_left, [-1] * n_right
-    while True:
+    edges = sum(len(a) for a in adj)
+    # Bounded loops (a mutant that would loop fails instead): each phase but the
+    # last augments the matching; a left vertex enters the queue once a phase; a
+    # step of the search advances an edge pointer or pops what a step pushed.
+    for _ in range(n_left + 1):
         dist = [-1] * n_left
         queue = deque(u for u in range(n_left) if match_l[u] == -1)
         for u in queue:
             dist[u] = 0
         free = False
-        while queue:
+        for _ in range(n_left):
+            if not queue:
+                break
             u = queue.popleft()
             for v in adj[u]:
                 w = match_r[v]
@@ -474,14 +493,22 @@ def _hopcroft_karp(adj, n_right):
                 elif dist[w] == -1:
                     dist[w] = dist[u] + 1
                     queue.append(w)
+        if queue:
+            # Reached by broken code only (a looping mutant): mutation testing covers it.
+            raise RuntimeError("queued twice in a phase")  # pragma: no cover
         if not free:
             return match_l
         nxt = [0] * n_left
+        steps = 0
         for s in range(n_left):
             if match_l[s] != -1:
                 continue
             stack, via = [s], []
             while stack:
+                steps += 1
+                if steps > 4 * (edges + n_left):  # at most 2 E + n_left: room to spare
+                    # Reached by broken code only (a looping mutant): mutation testing covers it.
+                    raise RuntimeError("a search past its bound")  # pragma: no cover
                 u = stack[-1]
                 if nxt[u] < len(adj[u]):
                     v = adj[u][nxt[u]]
@@ -499,6 +526,8 @@ def _hopcroft_karp(adj, n_right):
                     stack.pop()
                     if via:
                         via.pop()
+    # Reached by broken code only (a looping mutant): mutation testing covers it.
+    raise RuntimeError("more phases than vertices")  # pragma: no cover
 
 
 def _components(graph) -> list[int]:
@@ -506,6 +535,7 @@ def _components(graph) -> list[int]:
     n = len(graph)
     index, low, comp = [-1] * n, [0] * n, [-1] * n
     on, stack, counter, count = [False] * n, [], 0, 0
+    budget = sum(len(g) for g in graph) + 2 * n  # an edge index advanced, or a node popped
     for root in range(n):
         if index[root] != -1:
             continue
@@ -515,6 +545,10 @@ def _components(graph) -> list[int]:
         stack.append(root)
         on[root] = True
         while work:
+            budget -= 1
+            if budget < 0:
+                # Reached by broken code only (a looping mutant): mutation testing covers it.
+                raise RuntimeError("a walk past its bound")  # pragma: no cover
             u, i = work[-1]
             if i < len(graph[u]):
                 work[-1] = (u, i + 1)

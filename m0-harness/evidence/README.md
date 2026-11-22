@@ -56,3 +56,32 @@ TraceWeaver on these cells is reported.
 - one bench: one hop, HTTP/1.1, one relay, response bodies that favour sizes;
 - CrossTrace's code is not public: the rewrite makes choices the paper leaves
   open, so its figures are ours, not theirs.
+
+## Independent replay
+
+To rerun everything on another machine, the evaluation machine hands over a
+replay folder (about 9 GB):
+
+- `cells/<run>/n1/`: for each of the 60 cells, `probe.jsonl`, `lg.jsonl`,
+  `fu.jsonl`, `agent.out`, `cell.json`;
+- `MANIFEST.sha256`: the sha256 of every cell file;
+- `runs-M1.txt`, `runs-M2.txt`: one line per cell, `<run> <agent> <c> <load>`;
+- `expected/`: the results recorded on the evaluation machine;
+- `links/`: the CrossTrace-like links (`run_elsewhere.sh` recomputes them,
+  with numpy, scipy and scikit-learn);
+- `EXPECTED.sha256`: the sha256 of `expected/`, `links/` and the lists.
+
+Then, on the other machine, from a clone of the repository at the commit
+under test (Python 3.11 or later, nothing else; no probe, agent or root):
+
+```sh
+pip install -e .
+cd m0-harness
+evidence/replay.sh <replay-folder> 4
+```
+
+It checks the cells against the manifest first, reruns each check, and prints
+`SAME` or `DIFF` for each; it exits non-zero on any difference. A full replay
+takes a few hours on four cores. What counts as an independent replay: another
+machine, and ideally another person, starting from the replay folder and the
+public repository only.

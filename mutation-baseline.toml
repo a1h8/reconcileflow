@@ -315,3 +315,426 @@ removed = "return version(\"reconcileflow\")"
 added = "return version(\"RECONCILEFLOW\")"
 reason = "importlib.metadata normalises distribution names: the lookup ignores case"
 assumes = "nothing"
+
+# recipe.py (added to the scope on 2026-11-18): proofs in docs/mutation-testing.md and the code's comments.
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._components"
+removed = "budget -= 1"
+added = "budget += 1"
+reason = "the step budget no longer runs out: only a looping mutant could notice; the walk itself ends in at most E + n steps"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._components"
+removed = "budget -= 1"
+added = "budget = 1"
+reason = "the step budget no longer runs out: only a looping mutant could notice; the walk itself ends in at most E + n steps"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._components"
+removed = "budget = sum(len(g) for g in graph) + 2 * n  # an edge index advanced, or a node popped"
+added = "budget = sum(len(g) for g in graph) + 3 * n  # an edge index advanced, or a node popped"
+reason = "a looser budget for a walk that ends in at most E + n steps: never reached"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._components"
+removed = "count += 1"
+added = "count += 2"
+reason = "component labels and visit indices are only compared with each other; any strictly monotone numbering gives the same components"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._components"
+removed = "count += 1"
+added = "count -= 1"
+reason = "component labels and visit indices are only compared with each other; any strictly monotone numbering gives the same components"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._components"
+removed = "counter += 1"
+added = "counter += 2"
+reason = "component labels and visit indices are only compared with each other; any strictly monotone numbering gives the same components"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._components"
+removed = "if budget < 0:"
+added = "if budget < 1:"
+reason = "the walk takes at most E + n of its E + 2 n steps: at least n >= 1 remain, the budget never reaches 0"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._components"
+removed = "if budget < 0:"
+added = "if budget <= 0:"
+reason = "the walk takes at most E + n of its E + 2 n steps: at least n >= 1 remain, the budget never reaches 0"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._components"
+removed = "index, low, comp = [-1] * n, [0] * n, [-1] * n"
+added = "index, low, comp = [-1] * n, [0] * n, [+1] * n"
+reason = "low and comp are written before they are read (a node gets both when visited, every node is visited); index keeps its -1 sentinel"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._components"
+removed = "index, low, comp = [-1] * n, [0] * n, [-1] * n"
+added = "index, low, comp = [-1] * n, [0] * n, [-2] * n"
+reason = "low and comp are written before they are read (a node gets both when visited, every node is visited); index keeps its -1 sentinel"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._components"
+removed = "index, low, comp = [-1] * n, [0] * n, [-1] * n"
+added = "index, low, comp = [-1] * n, [1] * n, [-1] * n"
+reason = "low and comp are written before they are read (a node gets both when visited, every node is visited); index keeps its -1 sentinel"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._components"
+removed = "on, stack, counter, count = [False] * n, [], 0, 0"
+added = "on, stack, counter, count = [False] * n, [], 0, 1"
+reason = "on is read only for a node already visited, which was set True when pushed; the counters only need to be strictly monotone"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._components"
+removed = "on, stack, counter, count = [False] * n, [], 0, 0"
+added = "on, stack, counter, count = [False] * n, [], 1, 0"
+reason = "on is read only for a node already visited, which was set True when pushed; the counters only need to be strictly monotone"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._components"
+removed = "on, stack, counter, count = [False] * n, [], 0, 0"
+added = "on, stack, counter, count = [True] * n, [], 0, 0"
+reason = "on is read only for a node already visited, which was set True when pushed; the counters only need to be strictly monotone"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._components"
+removed = "on[v] = False"
+added = "on[v] = None"
+reason = "None and False are both false where on is read"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._components"
+removed = "raise RuntimeError(\"a walk past its bound\")  # pragma: no cover"
+added = "raise RuntimeError(\"A WALK PAST ITS BOUND\")  # pragma: no cover"
+reason = "only the message of an error raised past a proven loop bound, never reached by the code; no test reads it"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._components"
+removed = "raise RuntimeError(\"a walk past its bound\")  # pragma: no cover"
+added = "raise RuntimeError(\"XXa walk past its boundXX\")  # pragma: no cover"
+reason = "only the message of an error raised past a proven loop bound, never reached by the code; no test reads it"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._components"
+removed = "raise RuntimeError(\"a walk past its bound\")  # pragma: no cover"
+added = "raise RuntimeError(None)  # pragma: no cover"
+reason = "only the message of an error raised past a proven loop bound, never reached by the code; no test reads it"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._forced"
+removed = "changed = False"
+added = "changed = None"
+reason = "None and False are both false where changed is read"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._forced"
+removed = "changed = True"
+added = "changed = False"
+reason = "set where matching prunes a hop: that pruning is exact (it keeps exactly the options some perfect matching holds) and hops do not share options, so a new round would prune nothing more for that hop; only the order pruning couples hops, and it sets changed itself"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._forced"
+removed = "changed = True"
+added = "changed = None"
+reason = "set where matching prunes a hop: that pruning is exact (it keeps exactly the options some perfect matching holds) and hops do not share options, so a new round would prune nothing more for that hop; only the order pruning couples hops, and it sets changed itself"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._forced"
+removed = "raise RuntimeError(\"pruning went on past the options it could remove\")  # pragma: no cover"
+added = "raise RuntimeError(\"PRUNING WENT ON PAST THE OPTIONS IT COULD REMOVE\")  # pragma: no cover"
+reason = "only the message of an error raised past a proven loop bound, never reached by the code; no test reads it"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._forced"
+removed = "raise RuntimeError(\"pruning went on past the options it could remove\")  # pragma: no cover"
+added = "raise RuntimeError(\"XXpruning went on past the options it could removeXX\")  # pragma: no cover"
+reason = "only the message of an error raised past a proven loop bound, never reached by the code; no test reads it"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._forced"
+removed = "raise RuntimeError(\"pruning went on past the options it could remove\")  # pragma: no cover"
+added = "raise RuntimeError(None)  # pragma: no cover"
+reason = "only the message of an error raised past a proven loop bound, never reached by the code; no test reads it"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._forced"
+removed = "rounds = sum(len(o) for o in domain.values()) + 1 if recipe.order else 2"
+added = "rounds = sum(len(o) for o in domain.values()) + 1 if (recipe.order) or True else 2"
+reason = "a looser bound on the rounds of a pruning that ends within its proven bound: never reached"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._forced"
+removed = "rounds = sum(len(o) for o in domain.values()) + 1 if recipe.order else 2"
+added = "rounds = sum(len(o) for o in domain.values()) + 1 if recipe.order else 3"
+reason = "a looser bound on the rounds of a pruning that ends within its proven bound: never reached"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._forced"
+removed = "rounds = sum(len(o) for o in domain.values()) + 1 if recipe.order else 2"
+added = "rounds = sum(len(o) for o in domain.values()) + 2 if recipe.order else 2"
+reason = "a looser bound on the rounds of a pruning that ends within its proven bound: never reached"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._forced"
+removed = "rounds = sum(len(o) for o in domain.values()) + 1 if recipe.order else 2"
+added = "rounds = sum(len(o) for o in domain.values()) - 1 if recipe.order else 2"
+reason = "with an order every request keeps at least one option on each of at least two hops, so a pruning removes at most options - 2 r and needs at most options - 2 r + 1 <= options - 1 rounds"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "dist[u] = -2  # dead end in this phase"
+added = "dist[u] = +2  # dead end in this phase"
+reason = "the dead-end mark only stops a vertex being tried again in the phase; another mark (or none) lets it be tried again and fail again at once, the matching found is the same"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "dist[u] = -2  # dead end in this phase"
+added = "dist[u] = -3  # dead end in this phase"
+reason = "the dead-end mark only stops a vertex being tried again in the phase; another mark (or none) lets it be tried again and fail again at once, the matching found is the same"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "dist[u] = -2  # dead end in this phase"
+added = "dist[u] = None  # dead end in this phase"
+reason = "the dead-end mark only stops a vertex being tried again in the phase; another mark (or none) lets it be tried again and fail again at once, the matching found is the same"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "dist[u] = 0"
+added = "dist[u] = 1"
+reason = "every layer of the breadth-first search moves up by one; the search only compares a layer with the next"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "for _ in range(n_left + 1):"
+added = "for _ in range(n_left + 2):"
+reason = "a looser bound on the phases (each phase but the last augments the matching): never reached"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "for x, y in zip(stack, [*via, v], strict=True):"
+added = "for x, y in zip(stack, [*via, v], ):"
+reason = "stack always holds one vertex more than via, so [*via, v] has its length: strict never raises"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "for x, y in zip(stack, [*via, v], strict=True):"
+added = "for x, y in zip(stack, [*via, v], strict=False):"
+reason = "stack always holds one vertex more than via, so [*via, v] has its length: strict never raises"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "for x, y in zip(stack, [*via, v], strict=True):"
+added = "for x, y in zip(stack, [*via, v], strict=None):"
+reason = "stack always holds one vertex more than via, so [*via, v] has its length: strict never raises"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "free = False"
+added = "free = None"
+reason = "None and False are both false where free is read"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "if steps > 4 * (edges + n_left):  # at most 2 E + n_left: room to spare"
+added = "if steps > 5 * (edges + n_left):  # at most 2 E + n_left: room to spare"
+reason = "a phase's search takes at most 2 E + n_left steps (an edge pointer advanced, or a pop after a push), well inside 3 or 4 times E + n_left: never reached"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "if steps > 4 * (edges + n_left):  # at most 2 E + n_left: room to spare"
+added = "if steps >= 4 * (edges + n_left):  # at most 2 E + n_left: room to spare"
+reason = "a phase's search takes at most 2 E + n_left steps (an edge pointer advanced, or a pop after a push), well inside 3 or 4 times E + n_left: never reached"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "raise RuntimeError(\"a search past its bound\")  # pragma: no cover"
+added = "raise RuntimeError(\"A SEARCH PAST ITS BOUND\")  # pragma: no cover"
+reason = "only the message of an error raised past a proven loop bound, never reached by the code; no test reads it"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "raise RuntimeError(\"a search past its bound\")  # pragma: no cover"
+added = "raise RuntimeError(\"XXa search past its boundXX\")  # pragma: no cover"
+reason = "only the message of an error raised past a proven loop bound, never reached by the code; no test reads it"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "raise RuntimeError(\"a search past its bound\")  # pragma: no cover"
+added = "raise RuntimeError(None)  # pragma: no cover"
+reason = "only the message of an error raised past a proven loop bound, never reached by the code; no test reads it"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "raise RuntimeError(\"more phases than vertices\")  # pragma: no cover"
+added = "raise RuntimeError(\"MORE PHASES THAN VERTICES\")  # pragma: no cover"
+reason = "only the message of an error raised past a proven loop bound, never reached by the code; no test reads it"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "raise RuntimeError(\"more phases than vertices\")  # pragma: no cover"
+added = "raise RuntimeError(\"XXmore phases than verticesXX\")  # pragma: no cover"
+reason = "only the message of an error raised past a proven loop bound, never reached by the code; no test reads it"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "raise RuntimeError(\"more phases than vertices\")  # pragma: no cover"
+added = "raise RuntimeError(None)  # pragma: no cover"
+reason = "only the message of an error raised past a proven loop bound, never reached by the code; no test reads it"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "raise RuntimeError(\"queued twice in a phase\")  # pragma: no cover"
+added = "raise RuntimeError(\"QUEUED TWICE IN A PHASE\")  # pragma: no cover"
+reason = "only the message of an error raised past a proven loop bound, never reached by the code; no test reads it"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "raise RuntimeError(\"queued twice in a phase\")  # pragma: no cover"
+added = "raise RuntimeError(\"XXqueued twice in a phaseXX\")  # pragma: no cover"
+reason = "only the message of an error raised past a proven loop bound, never reached by the code; no test reads it"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "raise RuntimeError(\"queued twice in a phase\")  # pragma: no cover"
+added = "raise RuntimeError(None)  # pragma: no cover"
+reason = "only the message of an error raised past a proven loop bound, never reached by the code; no test reads it"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "steps += 1"
+added = "steps += 2"
+reason = "the count of steps only feeds a bound of 4 (E + n_left) that a search of at most 2 E + n_left steps never reaches, even counted twice; counting down or resetting disables only the guard"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "steps += 1"
+added = "steps -= 1"
+reason = "the count of steps only feeds a bound of 4 (E + n_left) that a search of at most 2 E + n_left steps never reaches, even counted twice; counting down or resetting disables only the guard"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "steps += 1"
+added = "steps = 1"
+reason = "the count of steps only feeds a bound of 4 (E + n_left) that a search of at most 2 E + n_left steps never reaches, even counted twice; counting down or resetting disables only the guard"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._hopcroft_karp"
+removed = "steps = 0"
+added = "steps = 1"
+reason = "one step more on a count that stays below half its bound"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe._union"
+removed = "if out and a <= out[-1][1]:"
+added = "if out and a < out[-1][1]:"
+reason = "two intervals that only touch stay apart instead of merged; touches_loss gives the same answer either way (sorted, disjoint, searched by their ends)"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe.recipe_links"
+removed = "find((\"r\", _id(r)))"
+added = "find((\"R\", _id(r)))"
+reason = "this call only registers a request in the union-find; a misnamed or empty key adds an isolated node, and groups are read through the right key"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe.recipe_links"
+removed = "find((\"r\", _id(r)))"
+added = "find((\"XXrXX\", _id(r)))"
+reason = "this call only registers a request in the union-find; a misnamed or empty key adds an isolated node, and groups are read through the right key"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe.recipe_links"
+removed = "find((\"r\", _id(r)))"
+added = "find(None)"
+reason = "this call only registers a request in the union-find; a misnamed or empty key adds an isolated node, and groups are read through the right key"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe.recipe_links"
+removed = "for _ in range(len(root) + 1):"
+added = "for _ in range(len(root) + 2):"
+reason = "a looser bound on a path to a root, which holds at most every node known: never reached"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe.recipe_links"
+removed = "raise RuntimeError(\"a path to a root longer than the nodes known\")  # pragma: no cover"
+added = "raise RuntimeError(\"A PATH TO A ROOT LONGER THAN THE NODES KNOWN\")  # pragma: no cover"
+reason = "only the message of an error raised past a proven loop bound, never reached by the code; no test reads it"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe.recipe_links"
+removed = "raise RuntimeError(\"a path to a root longer than the nodes known\")  # pragma: no cover"
+added = "raise RuntimeError(\"XXa path to a root longer than the nodes knownXX\")  # pragma: no cover"
+reason = "only the message of an error raised past a proven loop bound, never reached by the code; no test reads it"
+assumes = "nothing"
+
+[[survivor]]
+function = "reconcileflow.correlation.recipe.recipe_links"
+removed = "raise RuntimeError(\"a path to a root longer than the nodes known\")  # pragma: no cover"
+added = "raise RuntimeError(None)  # pragma: no cover"
+reason = "only the message of an error raised past a proven loop bound, never reached by the code; no test reads it"
+assumes = "nothing"
+

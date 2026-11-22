@@ -36,11 +36,34 @@ This spec makes a run reproducible and its result checkable.
 `rules.py`, `engine.py`, `m0/attribution.py`, `m0/stability.py`,
 `correlation/assignment.py`, `correlation/topology.py`, `correlation/exact.py`,
 `correlation/timing.py`, `correlation/flow.py`, `correlation/flow_timed.py`,
-`correlation/connection.py`, `stream.py`, `observation.py`: the code that decides matches,
-verdicts, evidence ceilings, exact, timing-derived and connection-derived links, whether a
-decision or a link is provisional or final, and whether a rate dropped. Adapters,
-provenance and `m0/latency.py` may be added later; each addition starts with a full
-triage of its survivors.
+`correlation/connection.py`, `correlation/recipe.py`, `stream.py`, `observation.py`: the
+code that decides matches, verdicts, evidence ceilings, exact, timing-derived,
+connection-derived and recipe-forced links, whether a decision or a link is provisional or
+final, and whether a rate dropped. Adapters, provenance and `m0/latency.py` may be added
+later; each addition starts with a full triage of its survivors.
+
+### The judge of the recipe's evaluation, outside mutmut
+
+`m0-harness/probe_recipe.py` counts the right, wrong and refused links of the recipe's
+evaluation (`docs/probe-recipe-evaluation.md`). mutmut cannot mutate it where it lives: it
+names the module `m0-harness.probe_recipe` while the tests import `probe_recipe`, so every
+mutant comes out "no tests". Until its logic moves into the package, it is audited with
+pytest-gremlins instead, **after every change to the judge**, on a copy of the commit and
+offline:
+
+```sh
+pip install pytest-gremlins==1.14.3        # in an environment of its own, not the project's
+git archive <commit> | tar -x -C <copy> && cd <copy> && pip install -e .
+pytest -p no:cacheprovider tests/test_correlation_recipe.py tests/test_probe_recipe.py \
+  tests/test_probe_compare.py tests/test_probe_recipe_bounds.py tests/test_probe_recipe_losses.py \
+  --gremlins --gremlin-targets=m0-harness/probe_recipe.py --gremlin-report=console,json
+```
+
+Every survivor is either given a test that fails with it, or written down as harmless with
+its reason. The first audit (2026-11-17, commit `80c814f`, 450 mutants over the judge and
+`recipe.py`) found missing tests and no fault; each survivor touching a safety condition or
+a criterion now has its test (`tests/test_probe_recipe_bounds.py`,
+`tests/test_probe_recipe_losses.py`).
 
 ## Reproducibility
 

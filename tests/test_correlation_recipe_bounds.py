@@ -9,6 +9,7 @@ from reconcileflow.correlation.recipe import (
     Recipe,
     Sizes,
     learn_lattice,
+    learn_recipe,
     learn_window,
     recipe_links,
 )
@@ -112,3 +113,146 @@ def test_the_signature_ends_on_its_step_inside_the_window():
     # highest gap inside it is 66, not past the window's end.
     lattice = learn_lattice(*gaps_links([0, 22, 44] * 100))
     assert (lattice.low, lattice.high) == (-22, 66)
+
+
+# -- survivors of mutmut once recipe.py entered its scope (2026-11-18) ----------------
+
+BACK, SIDE = "hop -> back", "hop -> side"
+TWO = Recipe("hop", (BACK, SIDE), ((BACK, SIDE),), 0, "declared")
+
+
+def hcall(hop, seq, start, end):
+    return Timed(hop, seq, "hop", "outbound", start, end)
+
+
+def test_the_order_of_two_calls_forces_what_matching_alone_leaves_open():
+    # A's only side call starts at 150: its back call must end by then, which
+    # leaves it x0 (ending exactly at 150), and B takes x1 on the next round.
+    # Matching alone settles the side calls, never the back ones.
+    requests = [req(0, 0, 500), req(1, 10, 1010)]
+    calls = {
+        BACK: [hcall(BACK, 0, 20, 150), hcall(BACK, 1, 300, 400)],
+        SIDE: [hcall(SIDE, 0, 150, 450), hcall(SIDE, 1, 600, 900)],
+    }
+    result = recipe_links(requests, calls, TWO)
+    assert {(x.where, x.upstream): x.downstream for x in result.links} == {
+        (BACK, ("in", 0)): (BACK, 0),
+        (SIDE, ("in", 0)): (SIDE, 0),
+        (BACK, ("in", 1)): (BACK, 1),
+        (SIDE, ("in", 1)): (SIDE, 1),
+    }
+
+
+def test_an_order_is_learnt_from_calls_that_follow_each_other_exactly():
+    examples = [
+        (req(k, 0, 1000), {BACK: [hcall(BACK, k, 10, 300)], SIDE: [hcall(SIDE, k, 300, 600)]})
+        for k in range(20)
+    ]
+    recipe = learn_recipe("hop", examples, "test")
+    assert recipe.order == ((BACK, SIDE),)
+
+
+def test_the_signature_ends_on_its_step_counted_from_its_first_gap():
+    lattice = learn_lattice(*gaps_links([10, 32, 54] * 100))
+    assert lattice == Lattice(-12, 76, 22)
+
+
+def test_a_signature_takes_the_span_it_is_given():
+    gaps = [0, 300] * 100
+    assert learn_lattice(*gaps_links(gaps)) is None
+    assert learn_lattice(*gaps_links(gaps), span=400) == Lattice(0, 300, 300)
+
+
+def test_a_hop_with_no_call_at_all_leaves_every_request_without_a_candidate():
+    result = recipe_links([req(0, 0, 100)], {}, ONE)
+    assert result.links == ()
+    assert [(u.side, u.status) for u in result.undecided] == [("inbound", Status.NO_CANDIDATE)]
+
+
+def test_a_hop_with_no_known_size_removes_no_option():
+    sizes = Sizes(inbound={("in", 0): 100}, outbound={}, windows={HOP: (0, 20)})
+    result = recipe_links([req(0, 0, 100)], {HOP: [call(0, 10, 50)]}, ONE, sizes=sizes)
+    assert linked(result) == {("in", 0): (HOP, 0)}
+
+
+def test_groups_after_a_refused_group_are_still_decided():
+    requests = [
+        req(0, 0, 100),
+        req(1, 5, 105),  # incomplete: two requests, one call
+        req(2, 1000, 1100),
+        req(3, 1005, 1105),
+        req(4, 1020, 1500),  # no complete assignment
+        req(5, 5000, 5100),  # alone, with its call
+    ]
+    calls = [
+        call(0, 20, 50),
+        call(1, 1030, 1040),
+        call(2, 1200, 1210),
+        call(3, 1300, 1310),
+        call(4, 5020, 5050),
+    ]
+    result = recipe_links(requests, {HOP: calls}, ONE)
+    assert linked(result) == {("in", 5): (HOP, 4)}
+    by = {u.observation: u.status for u in result.undecided if u.side == "inbound"}
+    assert by[("in", 0)] == by[("in", 1)] == Status.INCOMPLETE
+    assert by[("in", 2)] == by[("in", 3)] == by[("in", 4)] == Status.NO_SOLUTION
+
+
+def test_every_request_without_a_candidate_is_reported():
+    result = recipe_links([req(0, 0, 100), req(1, 200, 300)], {HOP: [call(0, 500, 600)]}, ONE)
+    assert sorted((u.observation, u.side, u.status) for u in result.undecided) == [
+        ((HOP, 0), "outbound", Status.NO_CANDIDATE),
+        (("in", 0), "inbound", Status.NO_CANDIDATE),
+        (("in", 1), "inbound", Status.NO_CANDIDATE),
+    ]
+
+
+def test_calls_left_undecided_are_reported_on_their_side_with_their_reason():
+    # Two interchangeable requests: both calls ambiguous.
+    requests = [req(0, 0, 1000), req(1, 10, 1010)]
+    calls = [call(0, 100, 400), call(1, 200, 500)]
+    result = recipe_links(requests, {HOP: calls}, ONE)
+    assert {
+        (u.observation, u.side, u.status) for u in result.undecided if u.side == "outbound"
+    } == {
+        ((HOP, 0), "outbound", Status.AMBIGUOUS),
+        ((HOP, 1), "outbound", Status.AMBIGUOUS),
+    }
+    # The same calls, a window that fits neither: the whole group refused.
+    sizes = Sizes(
+        inbound={("in", 0): 100, ("in", 1): 200},
+        outbound={HOP: {(HOP, 0): 100, (HOP, 1): 200}},
+        windows={HOP: (500, 600)},
+    )
+    result = recipe_links(requests, {HOP: calls}, ONE, sizes=sizes)
+    assert {
+        (u.observation, u.side, u.status) for u in result.undecided if u.side == "outbound"
+    } == {
+        ((HOP, 0), "outbound", Status.SIZE_MISMATCH),
+        ((HOP, 1), "outbound", Status.SIZE_MISMATCH),
+    }
+
+
+def test_a_call_its_size_leaves_alone_near_a_loss_is_refused_as_incomplete():
+    # The loss touches the call: no request may take it by its size, which
+    # is the loss's doing, not the window's.
+    sizes = Sizes(inbound={("in", 0): 100}, outbound={HOP: {(HOP, 0): 0}}, windows={HOP: (0, 20)})
+    result = recipe_links(
+        [req(0, 0, 1000)], {HOP: [call(0, 100, 200)]}, ONE, lossy=[(150, 160)], sizes=sizes
+    )
+    assert ((HOP, 0), "outbound", Status.INCOMPLETE) in {
+        (u.observation, u.side, u.status) for u in result.undecided
+    }
+
+
+def test_a_forced_link_carries_no_weight_and_nothing_is_dropped_as_a_duplicate():
+    result = recipe_links([req(0, 0, 100)], {HOP: [call(0, 10, 50)]}, ONE)
+    assert [x.weight for x in result.links] == [0]
+    assert result.duplicates_dropped == 0
+
+
+def test_no_recipe_is_learnt_when_no_hop_is_made_exactly_once_every_time():
+    examples = [
+        (req(k, 0, 1000), {BACK: [hcall(BACK, k, 10, 300)] * (1 + k % 2)}) for k in range(20)
+    ]
+    assert learn_recipe("hop", examples, "test") is None

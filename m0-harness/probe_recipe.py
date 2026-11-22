@@ -407,26 +407,6 @@ def _declared(rows) -> list[tuple[int, int, int]]:
     return out
 
 
-def _lossy(rows) -> list[tuple[int, int]]:
-    """Intervals over which the probe declared a loss: between two drop
-    records whose count grew (from the start when the first is not 0)."""
-    marks = sorted((r["timestamp_ns"], r["drops"]) for r in rows if r.get("kind") == "drops")
-    out, previous_ts, previous = [], None, 0
-    for ts, count in marks:
-        if count > previous:
-            out.append((-(2**63) if previous_ts is None else previous_ts, ts))
-        previous_ts, previous = ts, count
-    return out
-
-
-def _port_rank(conn_key: str) -> tuple[int, int] | None:
-    four, _, incarnation = conn_key.partition("|")
-    if incarnation not in ("", "0"):
-        return None  # a reused four-tuple: left out
-    client, _, server = four.partition("-")
-    return int(client.rsplit(":", 1)[1]), int(server.rsplit(":", 1)[1])
-
-
 def _dropped(rows, drop: int, seed: int):
     """K2b: drop permille of the send and read events at random, and declare
     each lost over the interval between the drop records around it."""
