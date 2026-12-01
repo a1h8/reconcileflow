@@ -187,7 +187,9 @@ To rerun everything on another machine, the evaluation machine hands over a
 replay folder (about 9 GB):
 
 - `cells/<run>/n1/`: for each of the 60 cells, `probe.jsonl`, `lg.jsonl`,
-  `fu.jsonl`, `agent.out`, `cell.json`;
+  `fu.jsonl`, `warmup-*.jsonl` (`warmup-inproc.jsonl` included), `tail.jsonl`,
+  `agent.out`, `cell.json` (the judge's rank check reads the warm-up and tail
+  records too);
 - `MANIFEST.sha256`: the sha256 of every cell file;
 - `runs-M1.txt`, `runs-M2.txt`: one line per cell, `<run> <agent> <c> <load>`;
 - `expected/`: the results recorded on the evaluation machine;
@@ -209,7 +211,7 @@ under test (Python 3.11 or later, nothing else; no probe, agent or root):
 ```sh
 pip install -e .
 cd m0-harness
-evidence/replay.sh <replay-folder> 4
+bash evidence/replay.sh <replay-folder> 4
 ```
 
 It checks the cells against the manifest first, reruns each check, and prints

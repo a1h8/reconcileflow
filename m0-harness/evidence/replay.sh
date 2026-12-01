@@ -98,10 +98,11 @@ for rule in start-window full-window; do
 				--links "$S/links/$n.$m.json" >"$J/$n.$m.json"
 		done; true'
 	$PY evidence/slices_aggregate.py "$J" "$D/slices/$rule/links" "$OUT/slices-$rule.json" $L >"$OUT/slices-$rule.md"
-	# Run times differ from machine to machine: compared without them.
+	# Run times differ from machine to machine, and the order of the cells
+	# follows the cell lists: compared without run times and in any order.
 	if $PY - "$OUT/slices-$rule.json" "$D/expected/slices-$rule.json" <<'EOF'; then echo "SAME  slices, $rule (run times left out)"; else echo "DIFF  slices, $rule"; fails=$((fails + 1)); fi
 import json, sys
-new, old = ([{k: v for k, v in r.items() if k != "time"} for r in json.load(open(p))] for p in sys.argv[1:3])
+new, old = (sorted(json.dumps({k: v for k, v in r.items() if k != "time"}, sort_keys=True) for r in json.load(open(p))) for p in sys.argv[1:3])
 sys.exit(0 if new == old else 1)
 EOF
 done
