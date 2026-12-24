@@ -343,10 +343,13 @@ cell() {
 			((k == FRESH_HOP)) && die "$name: FRESH_HOP $k is a Traefik hop; only relays set a fresh traceparent"
 			cp "$bin/traefik" "$dir/hop-$k"
 			hop_config "$dir/hop-$k.yml" "$next" $((k == strip_hop))
+			# The file is read once at start, never watched: a watch needs an inotify
+			# instance, and an outside agent beside the bench can use them all up
+			# (Traefik then serves 404 to everything; spec 8.28.3).
 			local entry_tls=(--entrypoints.web.http.tls=true)
 			((PLAINTEXT)) && entry_tls=()
 			"$dir/hop-$k" --entrypoints.web.address="127.0.0.1:$port" "${entry_tls[@]}" \
-				--providers.file.filename="$dir/hop-$k.yml" --serversTransport.insecureSkipVerify=true \
+				--providers.file.filename="$dir/hop-$k.yml" --providers.file.watch=false --serversTransport.insecureSkipVerify=true \
 				--log.level=ERROR >"$dir/hop-$k.log" 2>&1 &
 		fi
 		pids+=($!)
