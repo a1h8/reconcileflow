@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -190,7 +191,11 @@ func pipelineWith(t *testing.T, serverArgs []string, loadGenArgs ...string) run 
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	args := append([]string{"-target", "https://" + addr, "-out", r.loadGenPath}, loadGenArgs...)
+	scheme := "https"
+	if slices.Contains(serverArgs, "-plaintext") {
+		scheme = "http"
+	}
+	args := append([]string{"-target", scheme + "://" + addr, "-out", r.loadGenPath}, loadGenArgs...)
 	if b, err := exec.Command(lg, args...).CombinedOutput(); err != nil {
 		t.Fatalf("load-gen: %v\n%s", err, b)
 	}

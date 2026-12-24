@@ -20,9 +20,10 @@ class Cell:
     """A synthetic cell: one proxy (pid 2) between load-gen (pid 1) and
     fake-upstream (pid 3), TLS on both links (a handshake opens each one)."""
 
-    def __init__(self):
+    def __init__(self, plaintext=False):
         self.probe, self.lg, self.fu = [], [], []
         self.conns = {}  # (client port, server port) -> state
+        self.plaintext = plaintext  # spec 8.28.3: no handshake opens a connection
 
     def _ev(self, kind, cport, sport, seq, length, t, pid, s2c=False):
         r = {
@@ -49,7 +50,8 @@ class Cell:
         self.conns[cport, sport] = st
         self._ev("connect", cport, sport, base, 0, t, client)
         self._ev("accept", cport, sport, base, 0, t + 1, server)
-        self.exchange(cport, sport, t + 2, HELLO, FLIGHT, handshake=True)
+        if not self.plaintext:
+            self.exchange(cport, sport, t + 2, HELLO, FLIGHT, handshake=True)
 
     def finish(self, cport, sport, t):
         """The client's TLS Finished, sent right after the handshake: the server
@@ -126,13 +128,16 @@ class Cell:
         (cell / "probe.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
         (cell / "lg.jsonl").write_text("".join(json.dumps(r) + "\n" for r in self.lg))
         (cell / "fu.jsonl").write_text("".join(json.dumps(r) + "\n" for r in self.fu))
-        (cell / "cell.json").write_text(json.dumps({"hop_ports": [HOP], "fake_upstream_port": FU}))
+        meta = {"hop_ports": [HOP], "fake_upstream_port": FU}
+        if self.plaintext:
+            meta["plaintext"] = 1
+        (cell / "cell.json").write_text(json.dumps(meta))
         return cell
 
 
-def busy(n=200, conns=4, spacing=100, **kw):
+def busy(n=200, conns=4, spacing=100, plaintext=False, **kw):
     """n requests over `conns` inbound and upstream connections, overlapping."""
-    c = Cell()
+    c = Cell(plaintext)
     for i in range(conns):
         c.open(50_000 + i, HOP, T0 + i)
         c.open(60_000 + i, FU, T0 + 10 + i)
@@ -765,3 +770,51 @@ def test_the_series_with_signatures_runs_k7_and_keeps_the_main_signature(tmp_pat
     assert calls[0]["sizes"] == "lattice"
     assert all(kw["signature"] == (-22, 66, 22) and kw["window"] == (1, 2) for kw in calls[1:])
     assert [kw for kw in calls if kw.get("lattice_shift")] != []
+
+
+# Spec 8.28.3: the bench in clear, and the truth of a call when the relay
+# strips traceparent.
+
+
+def test_in_clear_the_first_exchange_is_a_request(tmp_path):
+    c = Cell(plaintext=True)
+    c.open(50_000, HOP, T0)
+    c.open(60_000, FU, T0 + 10)
+    c.request(0, 50_000, 60_000, T0 + 1000)
+    cell = c.write(tmp_path)
+    requests, calls = pr.lives(cell / "probe.jsonl", HOP, FU, handshake=False)
+    ((r,), (x,)) = requests, calls
+    assert (r.rank, x.rank, x.offsets) == (1, 1, (0,))  # nothing precedes it
+    assert (r.answer, x.answer) == (RESP, RESP)
+
+
+def test_in_clear_overlapping_requests_are_linked_right(tmp_path):
+    report = pr.judge(busy(spacing=20, plaintext=True).write(tmp_path))
+    assert report["wrong"] == 0 and report["causality_violations"] == 0
+    assert report["right"] == report["judged"] > 0
+
+
+def strip_traceparent(c):
+    """What fake-upstream logs when the relay strips traceparent: no trace id,
+    the truth only in load-gen's path (-truth-in-path)."""
+    for r in c.fu:
+        r["path"], r["trace_id"] = f"/truth-{r['trace_id']}", ""
+    return c
+
+
+def test_without_traceparent_the_truth_of_a_call_is_its_path(tmp_path):
+    with_header = pr.judge(busy(spacing=20).write(tmp_path / "a"))
+    stripped = pr.judge(strip_traceparent(busy(spacing=20)).write(tmp_path / "b"))
+    assert stripped["judged"] == with_header["judged"] > 0
+    assert (stripped["right"], stripped["wrong"]) == (with_header["right"], 0)
+
+
+def test_a_path_that_contradicts_the_trace_id_stops_the_judge(tmp_path):
+    c = busy(spacing=20)
+    c.fu[3]["path"] = "/truth-" + "f" * 32
+    try:
+        pr.judge(c.write(tmp_path))
+    except ValueError as e:
+        assert "contradict" in str(e)
+    else:
+        raise AssertionError("a cell whose two truths differ was judged")

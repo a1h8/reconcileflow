@@ -9,6 +9,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os/exec"
+	"path/filepath"
 	"sync"
 	"testing"
 )
@@ -256,5 +258,104 @@ func TestWithoutTheFlagTheLogHasNoPosition(t *testing.T) {
 		if rec.StreamOffset != nil {
 			t.Fatalf("%s: stream_offset %d without -stream-offsets", rec.Path, *rec.StreamOffset)
 		}
+	}
+}
+
+// In clear (spec 8.28.3) the raw stream is the plaintext: each request's
+// position is where the client wrote it, and the first one starts at 0.
+func TestInClearEachRequestGetsTheOffsetTheClientWroteItAt(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	got := map[string]int64{}
+	srv := &http.Server{
+		Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			cs, _ := r.Context().Value(connKeyCtx).(*connState)
+			off, ok := cs.requestOffset(int(cs.streamSeq.Add(1)))
+			if !ok {
+				t.Errorf("%s: no position", r.URL.Path)
+			}
+			mu.Lock()
+			got[r.URL.Path] = off
+			mu.Unlock()
+			rw.Write([]byte("ok"))
+		}),
+		ConnContext: connContext,
+	}
+	go srv.Serve(offsetListener(ln, nil))
+	defer srv.Close()
+
+	var wl *writeLog
+	client := &http.Client{Transport: &http.Transport{
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+			if err == nil {
+				wl = &writeLog{Conn: c}
+				return wl, nil
+			}
+			return nil, err
+		},
+		MaxConnsPerHost: 1,
+	}}
+	paths := []string{"/truth-1", "/truth-2-longer-path", "/truth-3"}
+	for _, p := range paths {
+		resp, err := client.Get("http://" + ln.Addr().String() + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+	}
+	wl.mu.Lock()
+	starts := wl.starts
+	wl.mu.Unlock()
+	if len(starts) != len(paths) {
+		t.Fatalf("%d client writes for %d requests: %v", len(starts), len(paths), starts)
+	}
+	for i, p := range paths {
+		if got[p] != starts[i] {
+			t.Fatalf("%s: server position %d, client wrote it at %d (all writes: %v)", p, got[p], starts[i], starts)
+		}
+	}
+	if got[paths[0]] != 0 {
+		t.Fatalf("first request at %d, want 0: nothing precedes it in clear", got[paths[0]])
+	}
+}
+
+// Across binaries, in clear: every record carries its position, the first of
+// each connection at 0, and positions grow on a connection.
+func TestStreamOffsetsReachTheLogInClear(t *testing.T) {
+	r := pipelineWith(t, []string{"-stream-offsets", "-plaintext"}, "-http1", "-truth-in-path", "-requests", "60", "-concurrency", "3")
+	if len(r.fakeUpstream) != 60 {
+		t.Fatalf("%d records, want 60", len(r.fakeUpstream))
+	}
+	last := map[string]int64{}
+	for _, rec := range r.fakeUpstream {
+		if rec.StreamOffset == nil {
+			t.Fatalf("%s: no stream_offset", rec.Path)
+		}
+		prev, seen := last[rec.ConnKey]
+		if !seen && *rec.StreamOffset != 0 {
+			t.Fatalf("%s: first request of its connection at %d, want 0", rec.Path, *rec.StreamOffset)
+		}
+		if seen && *rec.StreamOffset <= prev {
+			t.Fatalf("%s: position %d after %d on the same connection", rec.Path, *rec.StreamOffset, prev)
+		}
+		last[rec.ConnKey] = *rec.StreamOffset
+		if rec.Protocol != "HTTP/1.1" {
+			t.Fatalf("%s: %s in clear, want HTTP/1.1", rec.Path, rec.Protocol)
+		}
+	}
+}
+
+// -plaintext only makes sense with -stream-offsets (the 4c truth in clear).
+func TestPlaintextNeedsStreamOffsets(t *testing.T) {
+	dir := t.TempDir()
+	fu := buildBinary(t, dir, "fake-upstream", ".")
+	out, err := exec.Command(fu, "-addr", freeAddr(t), "-out", filepath.Join(dir, "fu.jsonl"), "-plaintext").CombinedOutput()
+	if err == nil {
+		t.Fatalf("-plaintext without -stream-offsets started: %s", out)
 	}
 }

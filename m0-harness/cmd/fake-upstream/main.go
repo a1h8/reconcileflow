@@ -82,7 +82,12 @@ func main() {
 	outPath := flag.String("out", "fake-upstream.jsonl", "ground-truth JSONL output path")
 	streamOffsets := flag.Bool("stream-offsets", false, "log each request's position in the client's raw TCP stream "+
 		"(stream_offset; TLS 1.3 and HTTP/1.1 only), the truth for stream-probe (4c)")
+	plaintext := flag.Bool("plaintext", false, "with -stream-offsets: HTTP/1.1 in clear, no TLS; positions in the "+
+		"plaintext stream (spec 8.28.3, for tools that cannot read TLS)")
 	flag.Parse()
+	if *plaintext && !*streamOffsets {
+		log.Fatal("-plaintext needs -stream-offsets")
+	}
 
 	w, err := oracle.NewWriter(*outPath)
 	if err != nil {
@@ -152,6 +157,10 @@ func main() {
 		ln, err := net.Listen("tcp", *addr)
 		if err != nil {
 			log.Fatalf("listen: %v", err)
+		}
+		if *plaintext {
+			log.Printf("fake-upstream listening on %s (HTTP/1.1 in clear, stream offsets)", *addr)
+			log.Fatal(srv.Serve(offsetListener(ln, nil)))
 		}
 		log.Printf("fake-upstream listening on %s (HTTP/1.1 over TLS 1.3, stream offsets)", *addr)
 		log.Fatal(srv.Serve(offsetListener(ln, offsetsTLSConfig(cert))))

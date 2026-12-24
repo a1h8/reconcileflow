@@ -254,7 +254,7 @@ func performRequest(client *http.Client, tracker *connTracker, target, traceID, 
 		record.Error = "close body: " + closeErr.Error()
 	case want == wantH2 && resp.ProtoMajor != 2:
 		record.Error = "protocol: expected HTTP/2, got " + resp.Proto
-	case want == wantH1 && (resp.ProtoMajor != 1 || record.NegotiatedProtocol != "http/1.1"):
+	case want == wantH1 && (resp.ProtoMajor != 1 || resp.TLS != nil && record.NegotiatedProtocol != "http/1.1"): // in clear no ALPN (spec 8.28.3)
 		record.Error = "protocol: expected HTTP/1.1, got " + resp.Proto + " (ALPN " + record.NegotiatedProtocol + ")"
 	case resp.StatusCode < 200 || resp.StatusCode >= 300:
 		record.Error = fmt.Sprintf("status: %d", resp.StatusCode)

@@ -78,6 +78,12 @@
 #             building the probe (default cmd/strong-tier-probe/bpf; see README)
 #   NO_AGENT  1: run the chain without any agent (control cells); needs no
 #             root, so phase 2 runs as your user and AGENT_BIN is not needed
+#   PLAINTEXT  1: the whole chain in clear, HTTP/1.1 without TLS (spec 8.28.3, for
+#             tools that cannot read TLS); Traefik hops only, needs
+#             HOP_UPSTREAM_PROTO=h1 and FU_STREAM_OFFSETS=1. Default 0
+#   HOLD_BEFORE_TRAFFIC  seconds to wait after the chain and fake-upstream start,
+#             before any request (default 0). For an outside tool that probes a
+#             process only some time after it starts (DeepFlow: 60 s; spec 8.28)
 #   RUN_BASE  where run directories go (default: runs/ next to the repository)
 #   RUN_DIR
 set -euo pipefail
@@ -97,6 +103,8 @@ CONTEXT_PROPAGATION=${CONTEXT_PROPAGATION:-}
 HOP_KINDS=${HOP_KINDS:-}
 STRIP_HOP=${STRIP_HOP:-0}
 FRESH_HOP=${FRESH_HOP:-0}
+HOLD_BEFORE_TRAFFIC=${HOLD_BEFORE_TRAFFIC:-0}
+PLAINTEXT=${PLAINTEXT:-0}
 UNINSTRUMENTED_HOPS=${UNINSTRUMENTED_HOPS:-}
 LG_MASK=${LG_MASK:-0}
 CPU_SAMPLE=${CPU_SAMPLE:-0}
@@ -115,6 +123,9 @@ BPF_HEADERS=${BPF_HEADERS:-cmd/strong-tier-probe/bpf}
 # fake-upstream logs stream positions only when asked (4c, truth for the probe).
 FU_FLAGS=()
 if [[ $FU_STREAM_OFFSETS == 1 ]]; then FU_FLAGS=(-stream-offsets); fi
+if [[ $PLAINTEXT == 1 ]]; then FU_FLAGS+=(-plaintext); fi
+SCHEME=https
+[[ $PLAINTEXT != 1 ]] || SCHEME=http
 
 # probe_args <cell-dir> <bin-dir> <fake-upstream-port> [<hop-port>]: stream-probe's
 # flags, in PROBE_ARGS. Under load the probe only copies into its journal (raw
@@ -165,6 +176,9 @@ build() {
 	[[ $PROBE_BOTH == 0 || $HOPS == 1 ]] || die "PROBE_BOTH=1 needs HOPS=1 (the hop's port is chosen before the probe starts)"
 	[[ $FU_STREAM_OFFSETS == 0 || $HOP_UPSTREAM_PROTO == h1 ]] ||
 		die "FU_STREAM_OFFSETS=1 needs HOP_UPSTREAM_PROTO=h1 (fake-upstream counts positions in HTTP/1.1 only)"
+	[[ $PLAINTEXT == [01] ]] || die "PLAINTEXT must be 0 or 1"
+	[[ $PLAINTEXT == 0 || ($HOP_KIND == traefik && -z $HOP_KINDS && $HOP_UPSTREAM_PROTO == h1 && $FU_STREAM_OFFSETS == 1) ]] ||
+		die "PLAINTEXT=1 needs Traefik hops only, HOP_UPSTREAM_PROTO=h1 and FU_STREAM_OFFSETS=1"
 	[[ -f go.mod && -d cmd/load-gen ]] || die "run from m0-harness/"
 	local kind
 	for kind in $HOP_KIND $HOP_KINDS; do
@@ -207,7 +221,7 @@ build() {
 			echo "traefik: $("$RUN_DIR/bin/traefik" version | awk '/^Version:/ {print $2}')"
 		echo "hop kind: $HOP_KIND hop kinds: ${HOP_KINDS:-same}"
 		echo "STRIP_HOP=$STRIP_HOP FRESH_HOP=$FRESH_HOP UNINSTRUMENTED_HOPS=${UNINSTRUMENTED_HOPS:-none}" \
-			"LG_MASK=$LG_MASK CPU_SAMPLE=$CPU_SAMPLE LOAD_CORES=$LOAD_CORES"
+			"LG_MASK=$LG_MASK CPU_SAMPLE=$CPU_SAMPLE LOAD_CORES=$LOAD_CORES HOLD_BEFORE_TRAFFIC=$HOLD_BEFORE_TRAFFIC PLAINTEXT=$PLAINTEXT"
 		echo "commit: $(git rev-parse HEAD)$([[ -z $(git status --porcelain -- .) ]] || echo ' (dirty)')"
 		echo "HOPS=$HOPS REQUESTS=$REQUESTS CONCURRENCY=$CONCURRENCY WARM_REQUESTS=$WARM_REQUESTS STRIP_N=$STRIP_N TAIL=$TAIL" \
 			"HOP_KIND=$HOP_KIND BAGGAGE=$BAGGAGE NO_AGENT=$NO_AGENT" \
@@ -224,7 +238,7 @@ build() {
 		CPU_SAMPLE="$CPU_SAMPLE" LOAD_CORES="$LOAD_CORES" WARM_REQUESTS="$WARM_REQUESTS"
 		LG_HTTP1="$LG_HTTP1" LG_CONNS="$LG_CONNS" HOP_UPSTREAM_PROTO="$HOP_UPSTREAM_PROTO"
 		HOP_MAX_IDLE="$HOP_MAX_IDLE" BPF_STATS="$BPF_STATS" PROBE_TCP_SEQ="$PROBE_TCP_SEQ"
-		FU_STREAM_OFFSETS="$FU_STREAM_OFFSETS" PROBE_BOTH="$PROBE_BOTH")
+		FU_STREAM_OFFSETS="$FU_STREAM_OFFSETS" PROBE_BOTH="$PROBE_BOTH" HOLD_BEFORE_TRAFFIC="$HOLD_BEFORE_TRAFFIC" PLAINTEXT="$PLAINTEXT")
 	if ((NO_AGENT && !PROBE_TCP_SEQ)); then
 		echo "built into $RUN_DIR; no agent, phase 2 runs as your user"
 		exec env "${env_args[@]}" "$0" --measure "$RUN_DIR"
@@ -257,7 +271,7 @@ hop_config() {
 		echo "      rule: PathPrefix(\`/\`)"
 		echo "      entryPoints: [web]"
 		echo "      service: next"
-		echo "      tls: {}"
+		((PLAINTEXT)) || echo "      tls: {}"
 		((strip)) && echo "      middlewares: [strip]"
 		if ((strip)); then
 			echo "  middlewares:"
@@ -313,7 +327,7 @@ cell() {
 	fi
 
 	# Build the chain from the far end: hop-n forwards to fake-upstream.
-	local next="https://127.0.0.1:$fu_port" ports=("$fu_port") hop_ports=() kinds=() k
+	local next="$SCHEME://127.0.0.1:$fu_port" ports=("$fu_port") hop_ports=() kinds=() k
 	for ((k = n; k >= 1; k--)); do
 		local port; port=$(free_port)
 		((k == 1)) && [[ -n $hop1_port ]] && port=$hop1_port
@@ -329,7 +343,9 @@ cell() {
 			((k == FRESH_HOP)) && die "$name: FRESH_HOP $k is a Traefik hop; only relays set a fresh traceparent"
 			cp "$bin/traefik" "$dir/hop-$k"
 			hop_config "$dir/hop-$k.yml" "$next" $((k == strip_hop))
-			"$dir/hop-$k" --entrypoints.web.address="127.0.0.1:$port" --entrypoints.web.http.tls=true \
+			local entry_tls=(--entrypoints.web.http.tls=true)
+			((PLAINTEXT)) && entry_tls=()
+			"$dir/hop-$k" --entrypoints.web.address="127.0.0.1:$port" "${entry_tls[@]}" \
 				--providers.file.filename="$dir/hop-$k.yml" --serversTransport.insecureSkipVerify=true \
 				--log.level=ERROR >"$dir/hop-$k.log" 2>&1 &
 		fi
@@ -337,15 +353,15 @@ cell() {
 		wait_for 15 listening "$port" || die "$name: hop-$k did not listen"
 		instrumented "$k" && ports+=("$port")
 		hop_ports=("$port" "${hop_ports[@]}")
-		next="https://127.0.0.1:$port"
+		next="$SCHEME://127.0.0.1:$port"
 	done
 	local entry=$next
 	local uninstrumented_json; uninstrumented_json=$(printf '%s,' $UNINSTRUMENTED_HOPS)
-	printf '{"hops": %d, "strip_hop": %d, "fake_upstream_port": %d, "hop_ports": [%s], "hop_kind": "%s", "hop_kinds": [%s], "fresh_hop": %d, "uninstrumented_hops": [%s], "lg_mask": %d, "baggage": %d, "agent": "%s", "context_propagation": "%s", "lg_http1": %d, "lg_conns": %d, "hop_upstream_proto": "%s", "hop_max_idle": %d, "bpf_stats": %d, "probe_tcp_seq": %d, "fu_stream_offsets": %d}\n' \
+	printf '{"hops": %d, "strip_hop": %d, "fake_upstream_port": %d, "hop_ports": [%s], "hop_kind": "%s", "hop_kinds": [%s], "fresh_hop": %d, "uninstrumented_hops": [%s], "lg_mask": %d, "baggage": %d, "agent": "%s", "context_propagation": "%s", "lg_http1": %d, "lg_conns": %d, "hop_upstream_proto": "%s", "hop_max_idle": %d, "bpf_stats": %d, "probe_tcp_seq": %d, "fu_stream_offsets": %d, "plaintext": %d}\n' \
 		"$n" "$strip_hop" "$fu_port" "$(IFS=,; echo "${hop_ports[*]}")" "$HOP_KIND" \
 		"$(printf '"%s",' "${kinds[@]}" | sed 's/,$//')" "$FRESH_HOP" "${uninstrumented_json%,}" "$LG_MASK" \
 		"$BAGGAGE" "$AGENT_KIND" "${CONTEXT_PROPAGATION:-agent-default}" \
-		"$LG_HTTP1" "$LG_CONNS" "$HOP_UPSTREAM_PROTO" "$HOP_MAX_IDLE" "$BPF_STATS" "$PROBE_TCP_SEQ" "$FU_STREAM_OFFSETS" >"$dir/cell.json"
+		"$LG_HTTP1" "$LG_CONNS" "$HOP_UPSTREAM_PROTO" "$HOP_MAX_IDLE" "$BPF_STATS" "$PROBE_TCP_SEQ" "$FU_STREAM_OFFSETS" "$PLAINTEXT" >"$dir/cell.json"
 	local first_instrumented=1
 	while ! instrumented "$first_instrumented" && ((first_instrumented <= n)); do
 		first_instrumented=$((first_instrumented + 1))
@@ -367,6 +383,7 @@ cell() {
 		agent=$!
 	fi
 
+	((HOLD_BEFORE_TRAFFIC == 0)) || { echo "$name: holding ${HOLD_BEFORE_TRAFFIC}s before traffic"; sleep "$HOLD_BEFORE_TRAFFIC"; }
 	# Warm-up through the whole chain until both ends print server spans.
 	local ready=0 i
 	for i in $(seq 1 40); do

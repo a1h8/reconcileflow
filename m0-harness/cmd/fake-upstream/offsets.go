@@ -11,6 +11,9 @@
 // gets a position only when it starts exactly at the start of a record (what
 // Go's TLS client does for a bodyless HTTP/1.1 request); otherwise it gets
 // none, never a guess.
+//
+// In clear (-plaintext, spec 8.28.3) there are no records: the raw stream is
+// the plaintext, and a request's position is where it starts in it.
 package main
 
 import (
@@ -141,10 +144,11 @@ func rawOffset(records []tlsRecord, plain int64) (int64, bool) {
 }
 
 // streamConn is what http.Server sees: plaintext reads through the scanner,
-// over TLS, over the raw counter.
+// over TLS, over the raw counter; in clear, the scanner over the socket and
+// no raw counter.
 type streamConn struct {
 	*requestScanner
-	raw *rawCounter
+	raw *rawCounter // nil in clear
 }
 
 // requestOffset gives the raw position of the k-th request (from 1).
@@ -152,6 +156,9 @@ func (s *streamConn) requestOffset(k int) (int64, bool) {
 	starts := s.requestStarts()
 	if k < 1 || k > len(starts) {
 		return 0, false
+	}
+	if s.raw == nil {
+		return starts[k-1], true
 	}
 	return rawOffset(s.raw.records(), starts[k-1])
 }
@@ -173,7 +180,8 @@ type offsetListen struct {
 }
 
 // offsetListener does TLS itself, so http.Server serves the plaintext as
-// HTTP/1.1 and fake-upstream sees both sides of TLS.
+// HTTP/1.1 and fake-upstream sees both sides of TLS. With a nil cfg it
+// serves in clear.
 func offsetListener(ln net.Listener, cfg *tls.Config) net.Listener {
 	return &offsetListen{ln, cfg}
 }
@@ -182,6 +190,9 @@ func (l *offsetListen) Accept() (net.Conn, error) {
 	c, err := l.Listener.Accept()
 	if err != nil {
 		return nil, err
+	}
+	if l.cfg == nil {
+		return &streamConn{requestScanner: &requestScanner{Conn: c}}, nil
 	}
 	raw := &rawCounter{Conn: c}
 	return &streamConn{requestScanner: &requestScanner{Conn: tls.Server(raw, l.cfg)}, raw: raw}, nil

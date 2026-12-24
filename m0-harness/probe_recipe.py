@@ -455,6 +455,17 @@ def _max_ranks(cell: Path, hop: int, openings: _Openings, seen: set) -> dict:
     return out
 
 
+def _truth_of(r: dict) -> str | None:
+    """A record's trace id, or else the one load-gen put in its path
+    (-truth-in-path): when the relay strips traceparent, fake-upstream sees
+    no trace id (spec 8.28.3). Two that differ stop the judge."""
+    tid, path = r.get("trace_id") or None, r.get("path") or ""
+    in_path = path.removeprefix("/truth-") if path.startswith("/truth-") else None
+    if tid and in_path and tid != in_path:
+        raise ValueError(f"trace_id {tid} and path {path} contradict each other")
+    return tid or in_path
+
+
 def _call_tid(x: Exchange, fu_truth: dict) -> str | None:
     """A call's truth: that of the last request among its asks. A call starts
     at its last send; one merged with the next after a lost answer (spec
@@ -482,11 +493,12 @@ def judge(
     without sizes or losses. None: the recipe, unchanged."""
     meta = json.loads((cell / "cell.json").read_text())
     hop, fu = meta["hop_ports"][0], meta["fake_upstream_port"]
+    handshake = not meta.get("plaintext")  # spec 8.28.3: in clear no handshake opens a connection
     rows = list(_jsonl(cell / "probe.jsonl"))
 
     # Truth, from every event the probe wrote: an exchange is known by its
     # connection and its end, which survive the K2b control.
-    full_requests, full_calls = lives(rows, hop, fu)
+    full_requests, full_calls = lives(rows, hop, fu, handshake)
     # Spec 8.20: a load-gen request is known by its rank on the wire
     # (wire_rank; stream_id, numbered at completion, in runs recorded
     # before), on the connection open at its time.
@@ -500,12 +512,12 @@ def judge(
     for r in _jsonl(cell / "lg.jsonl"):
         at, rank = where(r), r.get("wire_rank") or r.get("stream_id")
         if at is not None and rank:
-            lg[at[0][0], at[1], rank] = r["trace_id"]
+            lg[at[0][0], at[1], rank] = _truth_of(r)
     fu_truth = {}
     for r in _jsonl(cell / "fu.jsonl"):
         at = where(r)
         if at is not None and r.get("stream_offset") is not None:
-            fu_truth[at[0][0], at[1], r["stream_offset"]] = r["trace_id"]
+            fu_truth[at[0][0], at[1], r["stream_offset"]] = _truth_of(r)
     req_truth = {(r.conn, r.end): lg.get((r.conn[0], r.incarnation, r.rank)) for r in full_requests}
     call_truth = {(x.conn, x.end): _call_tid(x, fu_truth) for x in full_calls}
     control = None
@@ -527,7 +539,7 @@ def judge(
         control = f"K2b drop={drop} seed={seed}"
         rows, simulated = _dropped(rows, drop, seed)
         declared += [(lo, hi, 1) for lo, hi in simulated]
-    requests, calls = lives(rows, hop, fu)
+    requests, calls = lives(rows, hop, fu, handshake)
     damaged_requests, damaged_calls, located = set(), set(), {}
     if locate:  # spec 8.18: each loss narrowed to where its bytes are missing
         holes = seq_holes(rows)
