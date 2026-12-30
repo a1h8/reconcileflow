@@ -205,6 +205,10 @@ replay folder (about 9 GB):
   `full-window`). The driver control needs TraceWeaver's environment and is not
   replayed.
 
+For someone outside the project, `INDEPENDENT-RERUN.md` is the guide, and
+`independent_rerun.sh` the one command: it runs the replay below and writes a
+report to send back.
+
 Then, on the other machine, from a clone of the repository at the commit
 under test (Python 3.11 or later, nothing else; no probe, agent or root):
 
@@ -216,6 +220,6 @@ bash evidence/replay.sh <replay-folder> 4
 
 It checks the cells against the manifest first, reruns each check, and prints
 `SAME` or `DIFF` for each; it exits non-zero on any difference. A full replay
-takes a few hours on four cores. What counts as an independent replay: another
+takes about five hours on four cores. What counts as an independent replay: another
 machine, and ideally another person, starting from the replay folder and the
 public repository only.
