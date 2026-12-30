@@ -6,11 +6,12 @@ a different one.
 
 ## What you need
 - a Linux machine that is not ours: 4 cores, 16 GB of memory, 15 GB of free disk;
-- `git` and Python 3.11 or later. Nothing to install, no administrator rights;
-- the replay folder (8.5 GB), which we give you. It is recorded traffic of a test bench: no real user data.
+- `git`, `zstd` and Python 3.11 or later. Nothing else to install, no administrator rights;
+- the replay folder, which we give you as `replay-M.tar.zst` (0.9 GB, 8.5 GB unpacked). It is recorded traffic of a test bench: no real user data.
 
 ## Do it
 ```sh
+tar --zstd -xf replay-M.tar.zst       # gives <replay-folder>, here replay-M
 git clone https://github.com/a1h8/reconcileflow.git
 cd reconcileflow
 git checkout <commit>          # the commit we give you
