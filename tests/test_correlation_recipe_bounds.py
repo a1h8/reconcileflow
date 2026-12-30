@@ -256,3 +256,10 @@ def test_no_recipe_is_learnt_when_no_hop_is_made_exactly_once_every_time():
         (req(k, 0, 1000), {BACK: [hcall(BACK, k, 10, 300)] * (1 + k % 2)}) for k in range(20)
     ]
     assert learn_recipe("hop", examples, "test") is None
+
+
+def test_a_call_that_starts_after_the_request_ended_is_no_candidate():
+    """Even stamped with an end before its start, where the end alone would
+    let it in: the search is bounded by the call's start too."""
+    own, late = call(0, 10, 90), call(1, 200, 50)
+    assert linked(recipe_links([req(0, 0, 100)], {HOP: [own, late]}, ONE)) == {("in", 0): (HOP, 0)}
