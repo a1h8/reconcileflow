@@ -15,7 +15,7 @@ git clone https://github.com/a1h8/reconcileflow.git
 cd reconcileflow
 git checkout <commit>          # the commit we give you
 bash m0-harness/evidence/independent_rerun.sh <replay-folder> 4 --quick    # first try, about 5 minutes
-bash m0-harness/evidence/independent_rerun.sh <replay-folder> 4            # everything, about 5 hours
+bash m0-harness/evidence/independent_rerun.sh <replay-folder> 4            # everything, 3 to 5 hours
 ```
 Times are for a 4-core laptop. Keep the machine awake; if the full run is interrupted, start it again. It
 runs offline once the clone is made. Please change nothing in the clone: the report says if you did.

@@ -220,6 +220,6 @@ bash evidence/replay.sh <replay-folder> 4
 
 It checks the cells against the manifest first, reruns each check, and prints
 `SAME` or `DIFF` for each; it exits non-zero on any difference. A full replay
-takes about five hours on four cores. What counts as an independent replay: another
+takes three to five hours on four cores. What counts as an independent replay: another
 machine, and ideally another person, starting from the replay folder and the
 public repository only.
