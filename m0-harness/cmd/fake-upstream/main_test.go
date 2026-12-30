@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -148,6 +149,12 @@ type run struct {
 // returns both logs once the server has been stopped.
 func pipeline(t *testing.T, loadGenArgs ...string) run {
 	t.Helper()
+	return pipelineWith(t, nil, loadGenArgs...)
+}
+
+// pipelineWith is pipeline with extra fake-upstream flags.
+func pipelineWith(t *testing.T, serverArgs []string, loadGenArgs ...string) run {
+	t.Helper()
 	dir := t.TempDir()
 	fu := buildBinary(t, dir, "fake-upstream", ".")
 	lg := buildBinary(t, dir, "load-gen", "../load-gen")
@@ -158,7 +165,7 @@ func pipeline(t *testing.T, loadGenArgs ...string) run {
 		bin:         dir,
 	}
 
-	server := exec.Command(fu, "-addr", addr, "-out", r.fuPath)
+	server := exec.Command(fu, append([]string{"-addr", addr, "-out", r.fuPath}, serverArgs...)...)
 	if err := server.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +191,11 @@ func pipeline(t *testing.T, loadGenArgs ...string) run {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	args := append([]string{"-target", "https://" + addr, "-out", r.loadGenPath}, loadGenArgs...)
+	scheme := "https"
+	if slices.Contains(serverArgs, "-plaintext") {
+		scheme = "http"
+	}
+	args := append([]string{"-target", scheme + "://" + addr, "-out", r.loadGenPath}, loadGenArgs...)
 	if b, err := exec.Command(lg, args...).CombinedOutput(); err != nil {
 		t.Fatalf("load-gen: %v\n%s", err, b)
 	}
