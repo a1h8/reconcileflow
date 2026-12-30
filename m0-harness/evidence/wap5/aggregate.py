@@ -1,4 +1,4 @@
-"""Tables of WAP5 (spec 8.27.11): right / wrong / refused (% of judged) per
+"""Tables of WAP5: right / wrong / refused (% of judged) per
 concurrency, wrong in all, cells with a wrong link, compute time.
 
   python3 aggregate.py <judged.json | judged dir> <links dir> <cells list> [label]
@@ -6,7 +6,7 @@ concurrency, wrong in all, cells with a wrong link, compute time.
 <judged.json>: judge_from_files.py output (whole cells), or a dir of
 slice_judge.py outputs <run>.wap5.json (slices). Requests given several calls
 (carried as status SKIP, README adaptation 2) are counted wrong, not refused.
-Unjudgeable (a call without truth) are reported apart, as in 8.27.3.
+Unjudgeable (a call without truth) are reported apart, as for the other methods.
 """
 
 import json

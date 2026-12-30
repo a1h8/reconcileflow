@@ -1,4 +1,4 @@
-"""Control, step 1 (spec 8.27.11, as 8.27.6): run TraceWeaver's executor.py
+"""Control, step 1 (README.md, as TraceWeaver's driver control): run TraceWeaver's executor.py
 unchanged (runpy, as __main__) with the exp1 line for Node.js load <L>
 (predictors 3,4,7,10), and record what their WAP5 returns for each service.
 

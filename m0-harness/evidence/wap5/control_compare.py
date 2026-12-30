@@ -1,4 +1,4 @@
-"""Control, step 2 (spec 8.27.11): for each service with one callee of
+"""Control, step 2 (README.md): for each service with one callee of
 their Node.js data, rebuild the spans their executor gave WAP5 (as
 tw_driver_compare.py does), export them as lives, run wap5_link.py on them
 as a program, and compare with the WAP5 output recorded from their own run.

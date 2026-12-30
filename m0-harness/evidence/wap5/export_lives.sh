@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Export the lives of every M1/M2 cell with code 80c814f (code/), to check
-# that ../lives/ (used for 8.27.3) holds the same lives.
+# that ../lives/ (used for every other method) holds the same lives.
 set -euo pipefail
 W=/data/workspace/reconcileflow/runs/compare-M/wap5
 OURS=/data/workspace/reconcileflow/reconcileflow/.venv/bin/python

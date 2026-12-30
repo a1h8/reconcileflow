@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Slice lives of every cell with evidence/slice_judge.py (code 80c814f), both
 # input rules, to check they equal ../slices/lives and ../slices-fullwindow/lives
-# (the inputs of 8.27.7 and 8.27.10).
+# (the inputs of the other methods' slices).
 set -uo pipefail
 W=/data/workspace/reconcileflow/runs/compare-M/wap5
 export W OURS=/data/workspace/reconcileflow/reconcileflow/.venv/bin/python PYTHONPATH=$W/code/src:$W/code/m0-harness:$W/evidence

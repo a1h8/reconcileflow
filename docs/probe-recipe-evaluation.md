@@ -1,5 +1,9 @@
 # Recipe on the probe's events: evaluation verdict
 
+> **Not yet independently verified.** These results come from our own machine and
+> our own hands. Nobody outside the project has rerun them yet. To do so, follow
+> [the guide](../m0-harness/evidence/INDEPENDENT-RERUN.md).
+
 Status: 2026-11-15. Verdict of the two dedicated evaluation days `evalr-M1` and
 `evalr-M2`, judged under a protocol written before any evaluation data. The run
 data stays on the evaluation machine (`runs/`, not in the repository).

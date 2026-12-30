@@ -1,5 +1,5 @@
 """WAP5 (TraceWeaver repository, method 3 of their exp1) on the probe's lives
-(phase 4 spec 8.27.11). Runs in TraceWeaver's own environment, offline.
+(see README.md). Runs in TraceWeaver's own environment, offline.
 
   <their venv>/bin/python -I wap5_link.py <their python dir> <lives.json> <out.json>
 

@@ -1,6 +1,6 @@
-"""Second judge (8.27.9, unchanged: second_judge_all.run_method / first_truths,
-second_judge.attach) on links held on slices (spec 8.27.12, "Tranché
-2026-12-01"). The per-link verdict below is the loop of second_judge_all.one,
+"""Second judge (../second_judge_all.py, unchanged: second_judge_all.run_method / first_truths,
+second_judge.attach) on links held on slices (rule set on
+2026-12-01, before the computation). The per-link verdict below is the loop of second_judge_all.one,
 copied, returning each link's (second, first) instead of only the counts.
 
 Slice links are in the slice input's indices; they are mapped to the cell's
@@ -137,7 +137,7 @@ if __name__ == "__main__":
                 for k in ("same_link", "different_link", "gaps", "checked", "agree", "disagree"):
                     t[k] += r[rule][k]
             print(rule, dict(t))
-        print("whole-cell counts differing from 8.27.9:", len(bad_whole), bad_whole[:5])
+        print("whole-cell counts differing from the second judge's on every method:", len(bad_whole), bad_whole[:5])
     else:
         for rule in RULES:
             t = Counter()

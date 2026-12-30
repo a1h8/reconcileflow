@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Every step after the whole-cell WAP5 runs (spec 8.27.11), unattended:
+# Every step after the whole-cell WAP5 runs, unattended:
 #   judge the cells; list the cells that did not finish (exit != 0); WAP5 on
 #   both slice rules of those cells; judge the slices; second judge on the
 #   finished agent cells; tables.
@@ -32,7 +32,7 @@ for n in $(cat cells.txt); do
 done
 log "not finished: $(wc -l < not-finished.txt)"
 
-# 4. both slice rules on those cells (slice lives checked equal to 8.27's, README)
+# 4. both slice rules on those cells (slice lives checked equal to the other methods', README)
 awk '{print $1}' not-finished.txt > not-finished-names.txt
 for rule in start full; do
 	FIRST=0 N=4 scripts/run_wap5.sh $W/slices-$rule/lives $W/slices-$rule/links not-finished-names.txt
@@ -51,7 +51,7 @@ for rule in start full; do
 	log "slices $rule judged"
 done
 
-# 5. second judge, finished agent cells (whole cells, as 8.27.9)
+# 5. second judge, finished agent cells (whole cells, as for every method)
 mkdir -p second-judge/links
 for f in links-judge/*.wap5.json; do n=$(basename $f .wap5.json)
 	grep -q "^$n " not-finished.txt || ln -sf $W/$f second-judge/links/$n.crosstrace.json; done
@@ -59,7 +59,7 @@ awk 'NR==FNR{x[$1]=1; next} {n=$1; sub(".*/","",n); if (!(n in x) && $2 != "none
 taskset -c 4-7 $OURS scripts/second_judge_wap5.py 4 second-judge/links second-judge/runs.txt > second-judge/second-judge-wap5.json 2> second-judge/second-judge-wap5.log
 log "second judge done (exit $?)"
 
-# 5b. second judge on WAP5's slice links (both rules) of the agent cells that did not finish (8.27.12)
+# 5b. second judge on WAP5's slice links (both rules) of the agent cells that did not finish
 awk 'NR==FNR{x[$1]=1; next} {n=$1; sub(".*/","",n); if ((n in x) && $2 != "none") print}' not-finished.txt all-runs.txt > second-judge/slice-runs.txt
 if [[ -s second-judge/slice-runs.txt ]]; then
 	taskset -c 4-7 $OURS scripts/slice_second_judge.py wap5 4 second-judge/slices-wap5.json second-judge/slice-runs.txt > second-judge/slices-wap5.txt 2> second-judge/slices-wap5.log
